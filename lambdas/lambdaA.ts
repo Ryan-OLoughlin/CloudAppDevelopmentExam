@@ -17,6 +17,10 @@ export const handler: SNSHandler = async (event) => {
     eventType: notification.MessageAttributes.event_type.Value as EventType,
   };
 
+  if (item.eventType === "Sport" && item.venueType === "Theatre") {
+    throw new Error("A Sport event cannot be held in a Theatre");
+  }
+
   await ddbDocClient.send(
     new PutCommand({
       TableName: process.env.TABLE_NAME,
