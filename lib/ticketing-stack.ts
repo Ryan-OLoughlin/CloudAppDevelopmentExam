@@ -56,6 +56,7 @@ export class TicketingStack extends cdk.Stack {
 
     const ordersQueue = new sqs.Queue(this, "OrdersQ", {
       receiveMessageWaitTime: cdk.Duration.seconds(10),
+      visibilityTimeout: cdk.Duration.seconds(95),
     });
 
     const failedEventsQueue = new sqs.Queue(this, "FailedEventsQ");
@@ -92,6 +93,7 @@ export class TicketingStack extends cdk.Stack {
       timeout: cdk.Duration.seconds(15),
       memorySize: 128,
       environment: {
+        TABLE_NAME: ordersTable.tableName,
         REGION: "eu-west-1",
       },
     });
@@ -111,6 +113,14 @@ export class TicketingStack extends cdk.Stack {
     const failedEventsSource = new events.SqsEventSource(failedEventsQueue);
     lambdaB.addEventSource(failedEventsSource);
 
+    const ordersSource = new events.SqsEventSource(ordersQueue, {
+      batchSize: 5,
+      maxBatchingWindow: cdk.Duration.seconds(5),
+      maxConcurrency: 2,
+      reportBatchItemFailures: true,
+    });
+    lambdaC.addEventSource(ordersSource);
+
     ticketingTopic.addSubscription(
       new subs.LambdaSubscription(lambdaA, {
         filterPolicy: {
@@ -121,9 +131,18 @@ export class TicketingStack extends cdk.Stack {
       })
     );
 
+    ticketingTopic.addSubscription(
+      new subs.SqsSubscription(ordersQueue, {
+        filterPolicyWithMessageBody: {
+          orderId: sns.FilterOrPolicy.filter(sns.SubscriptionFilter.existsFilter()),
+        },
+      })
+    );
+
     // Permissions
 
     eventsTable.grantReadWriteData(lambdaA);
+    ordersTable.grantWriteData(lambdaC);
 
     // Output
 
